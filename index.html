@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>n8n Chat Interface</title>
+
+<style>
+:root{
+  --bg1:#0b1020;
+  --bg2:#111a3a;
+  --glass:rgba(255,255,255,0.08);
+  --stroke:rgba(255,255,255,0.14);
+  --text:rgba(255,255,255,0.92);
+  --muted:rgba(255,255,255,0.6);
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:28px;
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
+  color:var(--text);
+  background:
+    radial-gradient(900px 500px at 10% 10%, rgba(140,82,255,0.3), transparent 60%),
+    radial-gradient(700px 500px at 90% 20%, rgba(0,200,255,0.25), transparent 60%),
+    linear-gradient(180deg,var(--bg1),var(--bg2));
+}
+
+.container{
+  width:min(880px,100%);
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+
+.header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:16px 18px;
+  border-radius:22px;
+  background:var(--glass);
+  border:1px solid var(--stroke);
+  backdrop-filter:blur(16px);
+}
+
+.header h1{
+  margin:0;
+  font-size:16px;
+}
+
+.status{
+  font-size:12px;
+  color:#38ffb3;
+}
+
+.notice{
+  padding:12px 14px;
+  border-radius:18px;
+  background:rgba(255,255,255,0.06);
+  border:1px solid var(--stroke);
+  font-size:13px;
+  color:var(--muted);
+}
+
+.chatbox{
+  border-radius:22px;
+  background:var(--glass);
+  border:1px solid var(--stroke);
+  backdrop-filter:blur(16px);
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+
+#chat{
+  height:60vh;
+  overflow:auto;
+  padding:18px;
+}
+
+.msg{
+  margin:12px 0;
+  display:flex;
+}
+
+.msg.me{justify-content:flex-end}
+.msg.bot{justify-content:flex-start}
+
+.bubble{
+  max-width:75%;
+  padding:12px 14px;
+  border-radius:18px;
+  font-size:14px;
+  line-height:1.4;
+  white-space:pre-wrap;
+}
+
+.me .bubble{
+  background:linear-gradient(135deg, rgba(140,82,255,0.7), rgba(0,200,255,0.6));
+}
+
+.bot .bubble{
+  background:rgba(255,255,255,0.08);
+}
+
+.meta{
+  font-size:11px;
+  color:var(--muted);
+  margin-top:4px;
+}
+
+.composer{
+  display:flex;
+  gap:10px;
+  padding:14px;
+  border-top:1px solid var(--stroke);
+}
+
+input{
+  flex:1;
+  padding:12px 14px;
+  border-radius:18px;
+  border:1px solid var(--stroke);
+  background:rgba(255,255,255,0.06);
+  color:white;
+  outline:none;
+}
+
+button{
+  padding:12px 16px;
+  border-radius:18px;
+  border:1px solid var(--stroke);
+  background:rgba(255,255,255,0.08);
+  color:white;
+  cursor:pointer;
+  transition:0.15s ease;
+}
+
+button:hover{transform:translateY(-1px)}
+button:disabled{opacity:0.6;cursor:not-allowed}
+
+.send{
+  background:linear-gradient(135deg, rgba(255,78,205,0.7), rgba(140,82,255,0.6));
+}
+
+.voice{
+  background:linear-gradient(135deg, rgba(0,200,255,0.7), rgba(56,255,179,0.5));
+}
+
+.footer{
+  font-size:12px;
+  color:var(--muted);
+  text-align:center;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="header">
+    <h1>n8n AI Chat</h1>
+    <div class="status">● Connected</div>
+  </div>
+
+  <div class="notice">
+    🎤 Voice button uses <strong>speech-to-text only</strong>.  
+    🔊 Direct audio upload is <strong>not enabled yet</strong>.
+  </div>
+
+  <div class="chatbox">
+    <div id="chat"></div>
+
+    <div class="composer">
+      <input id="input" placeholder="Type something..." />
+      <button class="voice" id="voice">🎤</button>
+      <button class="send" id="send">Send</button>
+    </div>
+  </div>
+
+  <div class="footer">
+    Deploy publicly via Netlify, Vercel, or GitHub Pages.
+  </div>
+
+</div>
+
+<script>
+const N8N_WEBHOOK_URL = "https://susmitroy15089.app.n8n.cloud/webhook/c0d754b9-3e62-4a7b-8d2f-20b10fa91875";
+
+const sessionId = localStorage.getItem("sessionId") || crypto.randomUUID();
+localStorage.setItem("sessionId", sessionId);
+
+const chat = document.getElementById("chat");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+const voiceBtn = document.getElementById("voice");
+
+let inFlight = false;
+
+function nowTime(){
+  return new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+}
+
+function addMessage(role,text){
+  const wrap=document.createElement("div");
+  wrap.className=`msg ${role}`;
+
+  const col=document.createElement("div");
+
+  const bubble=document.createElement("div");
+  bubble.className="bubble";
+  bubble.textContent=text;
+
+  const meta=document.createElement("div");
+  meta.className="meta";
+  meta.textContent=nowTime();
+
+  col.appendChild(bubble);
+  col.appendChild(meta);
+  wrap.appendChild(col);
+
+  chat.appendChild(wrap);
+  chat.scrollTop=chat.scrollHeight;
+}
+
+async function callWebhook(message,inputType="text"){
+  if(inFlight) return;
+  inFlight=true;
+  sendBtn.disabled=true;
+  voiceBtn.disabled=true;
+
+  addMessage("me",message);
+  addMessage("bot","…");
+
+  try{
+    const res=await fetch(N8N_WEBHOOK_URL,{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({message,sessionId,inputType})
+    });
+
+    const raw=await res.text();
+    chat.lastChild.remove();
+
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    let data={};
+    if(raw.trim()){
+      try{data=JSON.parse(raw);}
+      catch{data={reply:raw};}
+    }
+
+    const reply=data.reply ?? data.output ?? "(No reply)";
+    addMessage("bot",reply);
+
+  }catch(e){
+    chat.lastChild?.remove();
+    addMessage("bot","Error: "+e.message);
+  }finally{
+    inFlight=false;
+    sendBtn.disabled=false;
+    voiceBtn.disabled=false;
+    input.focus();
+  }
+}
+
+sendBtn.onclick=()=>{
+  const msg=input.value.trim();
+  if(!msg) return;
+  input.value="";
+  callWebhook(msg,"text");
+};
+
+input.addEventListener("keydown",(e)=>{
+  if(e.key==="Enter") sendBtn.click();
+});
+
+let recognition;
+
+function setupSpeech(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){alert("SpeechRecognition not supported. Use Chrome/Edge.");return null;}
+  const r=new SR();
+  r.lang="en-US";
+  r.interimResults=false;
+  return r;
+}
+
+voiceBtn.onclick=()=>{
+  recognition=recognition||setupSpeech();
+  if(!recognition) return;
+
+  voiceBtn.disabled=true;
+  voiceBtn.textContent="🎙️";
+
+  recognition.onresult=(event)=>{
+    const transcript=event.results[0][0].transcript;
+    callWebhook(transcript,"voice");
+  };
+
+  recognition.onend=()=>{
+    voiceBtn.disabled=false;
+    voiceBtn.textContent="🎤";
+  };
+
+  recognition.start();
+};
+
+addMessage("bot","Welcome 👋  Type a message or use 🎤 (speech-to-text).");
+</script>
+</body>
+</html>
